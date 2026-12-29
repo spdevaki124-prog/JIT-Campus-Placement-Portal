@@ -1,0 +1,8 @@
+*
+!requirements.txt
+!app.py
+!models.py
+!templates/
+!static/
+!migrations/
+**/__pycache__

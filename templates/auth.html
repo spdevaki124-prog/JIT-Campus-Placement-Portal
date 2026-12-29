@@ -1,0 +1,20 @@
+{% extends 'base.html' %}
+{% block content %}
+<main class="auth"><section class="intro">{{ brand() }}
+<div class="pitch"><small>TRAINING & PLACEMENT CELL</small><h1>Your next chapter<br>starts <i>on campus.</i></h1><p>Explore recruitment drives, manage applications and follow placement updates at Jain Institute of Technology.</p></div>
+<img src="/static/campus.svg" alt=""></section>
+<section class="entry"><div>
+<small>JAIN INSTITUTE OF TECHNOLOGY</small>
+<h2>{{ 'Student registration' if register else 'Welcome back' }}</h2>
+<p>{{ 'Use your college details for verification.' if register else 'Sign in to your placement account.' }}</p>
+{{ messages() }}
+<form method="post">{{ token() }}
+{% if register %}<label>Full name<input name="name" autocomplete="name" maxlength="100" required></label>{{ academic() }}{% endif %}
+<label>Email address<input type="email" name="email" autocomplete="username" required placeholder="you@college.edu"></label>
+<label>Password {{ '· 12–128 characters' if register }}<span class="pass"><input type="password" name="password" autocomplete="{{ 'new-password' if register else 'current-password' }}" required minlength="12" maxlength="128" placeholder="Enter your password"><button type="button" id="show">Show</button></span></label>
+<button class="wide">{{ 'Create account' if register else 'Sign in' }} &nbsp; →</button>
+</form>
+<p class="center">{{ 'Already registered?' if register else 'New student?' }} <a href="{{ '/login' if register else '/register' }}">{{ 'Sign in' if register else 'Create an account' }}</a></p>
+<footer>For recruiter access or password help, contact the placement office.</footer>
+</div></section></main>
+{% endblock %}

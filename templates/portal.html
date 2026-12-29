@@ -1,0 +1,66 @@
+{% extends 'base.html' %}
+{% block content %}
+{% set officer=u.role=='Officer' %}{% set student=u.role=='Student' %}
+{% macro submit(task,key,text,confirm='') %}
+<form method="post" action="/action/{{ task }}/{{ key }}" {% if confirm %}data-confirm="{{ confirm }}"{% endif %}>{{ token() }}<button>{{ text }}</button></form>
+{% endmacro %}
+<div class="shell"><aside>{{ brand() }}<nav>
+{% for item in pages %}<a href="/?page={{ item }}" class="{{ 'active' if item==page }}">{{ item }}</a>{% endfor %}
+</nav><form method="post" action="/logout">{{ token() }}<button>Sign out</button></form></aside>
+<main class="workspace"><header><div><small>PLACEMENT CELL / {{ u.role|upper }}</small><h2>{{ page }}</h2></div><a href="/?page=Profile" class="avatar" aria-label="Profile">{{ u.name[:1]|upper }}</a></header>
+{{ messages() }}
+{% if student and not u.approved %}<p class="alert">Academic verification pending. Contact the placement office to verify your USN, branch and CGPA before applying.</p>{% endif %}
+{% if page=='Overview' %}
+<section class="welcome"><div><small>{{ today.strftime('%A, %d %B %Y')|upper }}</small><h2>Hello, {{ u.name }}</h2><a class="cta" href="/?page={{ 'Directory' if officer else 'Drives' }}">{{ 'Manage accounts' if officer else 'View drives' }} →</a></div></section>
+<div class="stats">{% for label,n,target in [('Open drives',jobs|selectattr('opened')|list|length,'Drives'),('Applications',records|length,'Applications'),('Selections',records|selectattr('status','equalto','Selected')|list|length,'Applications')] %}<a class="card" href="/?page={{ target }}">{{ label }}<strong>{{ n }}</strong></a>{% endfor %}</div>
+<div class="columns"><section><h3>Upcoming deadlines</h3>
+{% for j in (jobs|selectattr('opened')|list)[:4] %}<a href="/?page=Drives#job{{ j.id }}" class="card"><small>{{ j.deadline.strftime('%d %b %Y') }}</small><h3>{{ j.title }}</h3>{{ j.company.name }} · {{ j.city }}</a>{% else %}<p class="card">No open drives yet. {{ 'New opportunities will appear here.' if student else 'Open Drives to publish an opportunity.' }}</p>{% endfor %}</section>
+<section><h3>Latest announcements</h3>
+{% for n in notices[:3] %}<article class="card"><small>{{ n.posted }}</small><p class="copy">{{ n.body }}</p></article>{% else %}<p class="card">No announcements yet.</p>{% endfor %}</section></div>
+{% endif %}
+{% if page=='Drives' and not student %}
+{% if officer and not companies %}<p class="alert">A server administrator must provision an active company account before a drive can be posted.</p>{% else %}
+<details class="card"><summary>+ Publish a recruitment drive</summary>
+<form method="post" action="/action/drive">{{ token() }}
+{% if officer %}<label>Company<select name="owner">{% for c in companies %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}</select></label>{% endif %}
+<div class="pair"><label>Position<input name="title" required maxlength="100"></label><label>Location<input name="city" required maxlength="100"></label>
+<label>Annual package (₹ lakh)<input type="number" name="salary" min="0" max="99999" step=".01" required></label><label>Minimum CGPA<input type="number" min="0" max="10" step=".01" name="minimum" required></label>
+<label>Eligible branch<select name="branch"><option>All</option>{% for b in branches %}<option>{{ b }}</option>{% endfor %}</select></label>
+<label>Apply by (IST)<input type="date" name="deadline" min="{{ today }}" required></label></div>
+<label>Role and selection process<textarea name="description" required maxlength="3000"></textarea></label><button>Publish drive</button></form></details>
+{% endif %}{% endif %}
+{% if page in ['Drives','Applications','Directory'] %}
+<div class="row"><input id="search" type="search" placeholder="Search {{ page|lower }}" aria-label="Search {{ page }}">
+{% if page=='Drives' and student %}<label class="check"><input type="checkbox" id="eligible"> Eligible only</label>{% endif %}</div>
+{% set items=jobs if page=='Drives' else (records if page=='Applications' else members) %}
+<p class="card" id="empty" {{ 'hidden' if items }}>{{ 'No matches found.' if items else 'No '+page|lower+' yet.' }}</p>
+{% endif %}
+{% if page=='Drives' %}<div class="grid">
+{% for j in jobs %}<article class="card" data-row id="job{{ j.id }}" data-eligible="{{ 'yes' if j.eligible(u) else '' }}">
+<div class="row"><b>{{ j.company.name }}</b><span class="pill">{{ applied[j.id] if student and j.id in applied else ('Closed' if not j.opened else ('Eligible' if j.eligible(u) else ('Not eligible' if student else 'Open'))) }}</span></div>
+<h3>{{ j.title }}</h3><p>{{ j.city }} · ₹{{ j.salary }} LPA</p>
+<p>{{ j.branch }} · Minimum {{ j.minimum }} CGPA<br>Apply by {{ j.deadline.strftime('%d %b %Y') }} IST</p>
+<details><summary>Job & company details</summary><p class="copy">{{ j.description }}</p><p class="copy">{{ j.company.bio }}</p></details>
+{% if student and j.eligible(u) and j.id not in applied %}{{ submit('apply',j.id,'Apply now','Share your profile and academic details with this company?') }}
+{% elif not student and j.deadline>=today %}{{ submit('toggle',j.id,'Close drive' if j.enabled else 'Reopen drive') }}{% endif %}
+</article>{% endfor %}</div>
+{% elif page=='Applications' %}
+{% for a in records %}<article class="card" data-row><div class="row"><b>{{ a.drive.title }} · {{ a.drive.company.name }}</b><span class="pill">{{ a.status }}</span></div>
+<p>Applied {{ a.submitted }} · {{ a.drive.city }} · ₹{{ a.drive.salary }} LPA</p>
+{% if not student %}<h3>{{ a.student.name }}</h3><p>{{ a.student.email }} · {{ a.student.usn }} · {{ a.student.branch }} · {{ a.student.cgpa }} CGPA</p><p class="copy">{{ a.student.bio }}</p>
+<form class="row" action="/action/status/{{ a.id }}" method="post">{{ token() }}<select aria-label="Application status" name="status">{% for s in stages %}<option {{ 'selected' if a.status==s }}>{{ s }}</option>{% endfor %}</select><button>Update status</button></form>{% endif %}</article>{% endfor %}
+{% elif page=='Directory' %}
+{% for m in members %}<article data-row class="card"><small>{{ m.role }} · {{ 'Active' if m.active else 'Disabled' }}</small><h3>{{ m.name }}</h3>{{ m.email }}
+{% if m.role=='Student' %}<p>{{ m.usn }} · {{ m.branch }} · {{ m.cgpa }} CGPA · {{ 'Verified' if m.approved else 'Pending verification' }}</p>{% endif %}
+<details><summary>Edit record</summary><form method="post" action="/action/edit/{{ m.id }}">{{ token() }}<label>Name<input name="name" required value="{{ m.name }}"></label>{% if m.role=='Student' %}{{ academic(m) }}<p>Saving requires fresh verification.</p>{% endif %}<button>Save record</button></form></details>
+<div class="row">{% if m.role=='Student' and not m.approved %}{{ submit('verify',m.id,'Verify student','Have you checked the student identity, email and academic record?') }}{% endif %}{{ submit('access',m.id,'Disable access' if m.active else 'Restore access','Change this account’s access?') }}</div></article>{% endfor %}
+{% elif page=='Announcements' %}
+{% if officer %}<form class="card" method="post" action="/action/notice">{{ token() }}<label>New announcement<textarea name="body" required maxlength="1500"></textarea></label><button>Publish to everyone</button></form>{% endif %}
+{% for n in notices %}<article class="card"><small>{{ n.posted }}</small><p class="copy">{{ n.body }}</p>{% if officer %}{{ submit('remove',n.id,'Remove','Remove this announcement?') }}{% endif %}</article>{% else %}<p>No announcements yet.</p>{% endfor %}
+{% elif page=='Profile' %}
+<section class="card"><h3>{{ u.name }}</h3>{{ u.email }} · {{ u.role }}
+{% if student %}<p>{{ u.usn }} · {{ u.branch }} · {{ u.cgpa }} CGPA</p><p>For academic corrections, contact the placement office.</p>{% endif %}
+{% if not officer %}<form method="post" action="/action/profile">{{ token() }}<label>{{ 'Skills, projects and portfolio links' if student else 'Company description' }}<textarea name="bio" maxlength="1500">{{ u.bio }}</textarea></label><button>Save profile</button></form>{% endif %}</section>
+<form class="card" method="post" action="/action/password">{{ token() }}<h3>Change password</h3><label>Current password<input type="password" name="current" required autocomplete="current-password"></label><label>New password · 12–128 characters<input type="password" name="password" minlength="12" maxlength="128" autocomplete="new-password" required></label><button>Save and sign out</button></form>
+{% endif %}</main></div>
+{% endblock %}
